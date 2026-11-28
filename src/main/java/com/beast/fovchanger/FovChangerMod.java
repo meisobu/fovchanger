@@ -1,17 +1,10 @@
 package com.beast.fovchanger;
 
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiButton;
-import net.minecraft.client.gui.GuiScreen;
-import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.settings.KeyBinding;
-import net.minecraft.command.CommandBase;
-import net.minecraft.command.ICommandSender;
 import net.minecraft.entity.SharedMonsterAttributes;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.init.Items;
-import net.minecraft.util.BlockPos;
-import net.minecraft.util.ChatComponentText;
 import net.minecraftforge.client.ClientCommandHandler;
 import net.minecraftforge.client.event.FOVUpdateEvent;
 import net.minecraftforge.common.MinecraftForge;
@@ -26,22 +19,16 @@ import org.lwjgl.input.Keyboard;
 import java.io.File;
 import java.io.FileReader;
 import java.io.FileWriter;
-import java.io.IOException;
-import java.util.List;
 import java.util.Locale;
 import java.util.Properties;
 
 /**
  * FovChanger - client-side, Forge 1.8.9.
  *
- * Tudo parte do comportamento EXATO do vanilla. Cada opcao so altera a parte dela:
- *  - FOV base: slider de FOV do proprio Minecraft (76 continua 76).
- *  - Sprint: FOV em graus ao correr (reset = vanilla, base x 1.15).
- *  - Velocidade: forca do efeito de pocao de velocidade/lentidao (100% = vanilla).
- *  - Voo: forca do aumento de FOV ao voar (100% = vanilla).
- *  - Arco: forca do zoom ao puxar o arco (100% = vanilla).
- *  - Transicao: velocidade da animacao do FOV (100% = vanilla; menor = mais lenta;
- *    maior = mais rapida). O zoom do arco nao e alterado.
+ * Tudo parte do comportamento EXATO do vanilla (100% = vanilla):
+ *  - FOV base: slider de FOV do proprio Minecraft.
+ *  - Sprint, Efeito de Velocidade, FOV ao Voar, Zoom do Arco.
+ *  - Velocidade da Transicao: velocidade da animacao do FOV.
  *
  * Menu: tecla K. Comando: /fovchanger
  */
@@ -49,25 +36,25 @@ import java.util.Properties;
 public class FovChangerMod {
 
     // Se true, apertar K de novo com o menu aberto fecha o menu.
-    private static final boolean K_CLOSES_MENU = false;
+    public static final boolean K_CLOSES_MENU = false;
 
     // Valores do vanilla 1.8.9
-    private static final float SPRINT_RATIO = 1.3F;   // correr = +30% de velocidade -> FOV x ((1.3 + 1) / 2)
-    private static final float FLY_FACTOR = 0.1F;     // voar = FOV x 1.1
-    private static final float BOW_FACTOR = 0.15F;    // arco = FOV x (1 - 0.15 * progresso^2)
-    private static final float VANILLA_LERP = 0.5F;   // EntityRenderer.updateFovModifierHand
+    public static final float SPRINT_RATIO = 1.3F;
+    private static final float FLY_FACTOR = 0.1F;
+    private static final float BOW_FACTOR = 0.15F;
+    private static final float VANILLA_LERP = 0.5F;
     private static final float HAND_MIN = 0.1F;
     private static final float HAND_MAX = 1.5F;
 
-    // Configuracoes (valores padrao = vanilla)
+    // Configuracoes (padrao = vanilla)
     public static float sprintFov = 0F;       // 0 = vanilla (auto)
     public static float speedPct = 100F;
     public static float flyPct = 100F;
     public static float bowPct = 100F;
-    public static float transitionPct = 100F; // 100 = vanilla
+    public static float transitionPct = 100F;
 
     public static KeyBinding menuKey;
-    private static boolean openMenuRequested = false;
+    public static boolean openMenuRequested = false;
 
     // Copia do valor que o vanilla mantem em EntityRenderer.fovModifierHand
     private float handMod = 1F;
@@ -90,7 +77,7 @@ public class FovChangerMod {
         if (event.phase != TickEvent.Phase.END) return;
 
         if (mc.currentScreen != null) {
-            // Descarta toques de K feitos com algum menu aberto, para nao reabrir/fechar sozinho
+            // Descarta toques de K feitos com algum menu aberto
             while (menuKey.isPressed()) {
                 // vazio
             }
@@ -118,10 +105,7 @@ public class FovChangerMod {
         return p.isUsingItem() && p.getItemInUse() != null && p.getItemInUse().getItem() == Items.bow;
     }
 
-    /**
-     * Razao entre o FOV com as suas configuracoes e o FOV que o vanilla usaria.
-     * Com tudo no padrao retorna exatamente 1 (nada e alterado).
-     */
+    /** Razao entre o FOV com as configuracoes e o do vanilla. Tudo no padrao = 1. */
     private float correction(EntityPlayer p) {
         if (isDefault()) return 1F;
 
@@ -133,7 +117,7 @@ public class FovChangerMod {
         boolean sprinting = p.isSprinting();
         boolean flying = p.capabilities.isFlying;
 
-        // Parte do efeito (pocao de velocidade/lentidao) sem o sprint
+        // Efeito de pocao (velocidade/lentidao) sem o sprint
         float effect = sprinting ? ratio / SPRINT_RATIO : ratio;
 
         // Progresso do arco, igual ao vanilla
@@ -145,4 +129,69 @@ public class FovChangerMod {
         }
 
         // FOV do vanilla
-        float vanilla =
+        float vanilla = (flying ? 1F + FLY_FACTOR : 1F) * ((ratio + 1F) / 2F) * (1F - bow);
+
+        // FOV com as configuracoes
+        float sprintRatio = SPRINT_RATIO;
+        if (sprintFov > 0F && base > 0F) {
+            sprintRatio = 2F * (sprintFov / base) - 1F;
+        }
+        float customEffect = 1F + (effect - 1F) * (speedPct / 100F);
+        float customRatio = customEffect * (sprinting ? sprintRatio : 1F);
+        float custom = (flying ? 1F + FLY_FACTOR * (flyPct / 100F) : 1F)
+                * ((customRatio + 1F) / 2F)
+                * (1F - bow * (bowPct / 100F));
+
+        if (vanilla <= 0F || Float.isNaN(vanilla) || Float.isNaN(custom)
+                || Float.isInfinite(vanilla) || Float.isInfinite(custom)) {
+            return 1F;
+        }
+        return custom / vanilla;
+    }
+
+    // Disparado 1x por tick. O vanilla depois faz: valor += (alvo - valor) * 0.5.
+    // Para mudar a velocidade da transicao, enviamos um alvo ajustado.
+    @SubscribeEvent
+    public void onFov(FOVUpdateEvent event) {
+        if (event.entity != mc.thePlayer) return;
+
+        float target = event.newfov * correction(event.entity);
+        if (Float.isNaN(target) || Float.isInfinite(target)) return;
+
+        float speed = transitionPct / 100F;
+        float sent;
+
+        if (speed == 1F || usingBow(event.entity)) {
+            sent = target;
+        } else {
+            sent = handMod + speed * (target - handMod);
+            sent = Math.max(0F, Math.min(4F, sent));
+        }
+
+        // Espelha a interpolacao do vanilla para saber o valor atual
+        handMod += (sent - handMod) * VANILLA_LERP;
+        if (handMod > HAND_MAX) handMod = HAND_MAX;
+        if (handMod < HAND_MIN) handMod = HAND_MIN;
+
+        event.newfov = sent;
+    }
+
+    // ==================== CONFIG ====================
+    private static File cfgFile;
+
+    private static void loadSettings() {
+        try {
+            File dir = new File(Minecraft.getMinecraft().mcDataDir, "config");
+            if (!dir.exists()) dir.mkdirs();
+            cfgFile = new File(dir, "fovchanger.properties");
+            if (!cfgFile.exists()) {
+                saveSettings();
+                return;
+            }
+            Properties p = new Properties();
+            try (FileReader r = new FileReader(cfgFile)) {
+                p.load(r);
+            }
+            sprintFov = clampSprint(Float.parseFloat(p.getProperty("sprintFov", "0")));
+            speedPct = clampPct(Float.parseFloat(p.getProperty("speedPct", "100")));
+            flyPct = clampPct(Float.parseFloat(p.getProperty("flyPct", "100")));
