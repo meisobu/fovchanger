@@ -195,3 +195,47 @@ public class FovChangerMod {
             sprintFov = clampSprint(Float.parseFloat(p.getProperty("sprintFov", "0")));
             speedPct = clampPct(Float.parseFloat(p.getProperty("speedPct", "100")));
             flyPct = clampPct(Float.parseFloat(p.getProperty("flyPct", "100")));
+            bowPct = clampPct(Float.parseFloat(p.getProperty("bowPct", "100")));
+            transitionPct = clampTransition(Float.parseFloat(p.getProperty("transitionPct", "100")));
+        } catch (Exception e) {
+            System.err.println("[FovChanger] Load failed: " + e.getMessage());
+        }
+    }
+
+    public static void saveSettings() {
+        if (cfgFile == null) return;
+        try (FileWriter w = new FileWriter(cfgFile)) {
+            Properties p = new Properties();
+            p.setProperty("sprintFov", String.valueOf(sprintFov));
+            p.setProperty("speedPct", String.valueOf(speedPct));
+            p.setProperty("flyPct", String.valueOf(flyPct));
+            p.setProperty("bowPct", String.valueOf(bowPct));
+            p.setProperty("transitionPct", String.valueOf(transitionPct));
+            p.store(w, "FovChanger Config");
+        } catch (Exception e) {
+            System.err.println("[FovChanger] Save failed: " + e.getMessage());
+        }
+    }
+
+    // ==================== HELPERS ====================
+    public static float clampSprint(float v) {
+        if (v <= 0F) return 0F;
+        return Math.max(30F, Math.min(140F, v));
+    }
+
+    public static float clampPct(float v) {
+        return Math.max(0F, Math.min(200F, v));
+    }
+
+    public static float clampTransition(float v) {
+        return Math.max(10F, Math.min(200F, v));
+    }
+
+    public static String fmt(float v) {
+        return String.format(Locale.US, "%.1f", v);
+    }
+
+    public static float vanillaSprintFov() {
+        return Minecraft.getMinecraft().gameSettings.fovSetting * ((SPRINT_RATIO + 1F) / 2F);
+    }
+}
